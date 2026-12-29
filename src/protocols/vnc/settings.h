@@ -101,6 +101,24 @@ typedef struct guac_vnc_settings {
       */
     int quality_level;
 
+    /**
+     * The number of seconds the connection must be idle before TCP keepalive
+     * probes are sent, or zero if TCP keepalive is disabled.
+     */
+    int tcp_keepalive_time;
+
+    /**
+     * The number of seconds between TCP keepalive probes, or zero to use the
+     * system's default.
+     */
+    int tcp_keepalive_interval;
+
+    /**
+     * The number of unanswered TCP keepalive probes after which the
+     * connection is considered broken, or zero to use the system's default.
+     */
+    int tcp_keepalive_probes;
+
 #ifdef ENABLE_VNC_REPEATER
     /**
      * The VNC host to connect to, if using a repeater.

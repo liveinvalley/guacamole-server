@@ -101,6 +101,9 @@ const char* GUAC_VNC_CLIENT_ARGS[] = {
     "force-lossless",
     "compress-level",
     "quality-level",
+    "tcp-keepalive-time",
+    "tcp-keepalive-interval",
+    "tcp-keepalive-probes",
     NULL
 };
 
@@ -432,6 +435,27 @@ enum VNC_ARGS_IDX {
      */
     IDX_QUALITY_LEVEL,
 
+    /**
+     * The number of seconds the connection to the VNC server must be idle
+     * before TCP keepalive probes are sent. If blank or zero, TCP keepalive
+     * is not enabled. Without keepalive, a VNC server that disappears while
+     * its screen is still (so that nothing is sent to it) is never noticed.
+     */
+    IDX_TCP_KEEPALIVE_TIME,
+
+    /**
+     * The number of seconds between TCP keepalive probes. If blank, the
+     * system's default is used. Ignored unless TCP keepalive is enabled.
+     */
+    IDX_TCP_KEEPALIVE_INTERVAL,
+
+    /**
+     * The number of unanswered TCP keepalive probes after which the
+     * connection is considered broken. If blank, the system's default is
+     * used. Ignored unless TCP keepalive is enabled.
+     */
+    IDX_TCP_KEEPALIVE_PROBES,
+
     VNC_ARGS_COUNT
 };
 
@@ -515,6 +539,19 @@ guac_vnc_settings* guac_vnc_parse_args(guac_user* user,
     settings->quality_level =
         guac_user_parse_args_int(user, GUAC_VNC_CLIENT_ARGS, argv,
                 IDX_QUALITY_LEVEL, -1);
+
+    /* TCP keepalive (0: disabled, the system's defaults otherwise) */
+    settings->tcp_keepalive_time =
+        guac_user_parse_args_int_bounded(user, GUAC_VNC_CLIENT_ARGS, argv,
+                IDX_TCP_KEEPALIVE_TIME, 0, 0, 32767);
+
+    settings->tcp_keepalive_interval =
+        guac_user_parse_args_int_bounded(user, GUAC_VNC_CLIENT_ARGS, argv,
+                IDX_TCP_KEEPALIVE_INTERVAL, 0, 0, 32767);
+
+    settings->tcp_keepalive_probes =
+        guac_user_parse_args_int_bounded(user, GUAC_VNC_CLIENT_ARGS, argv,
+                IDX_TCP_KEEPALIVE_PROBES, 0, 0, 127);
 
 #ifdef ENABLE_VNC_REPEATER
     /* Set repeater parameters if specified */

@@ -57,8 +57,12 @@
 #include <gcrypt.h>
 #endif
 
+#include <errno.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 
 #ifdef LIBVNCSERVER_WITH_CLIENT_GCRYPT
@@ -193,6 +197,65 @@ static rfbBool guac_vnc_lock_write_to_tls(rfbClient* rfb_client) {
         return FALSE;
     }
     return TRUE;
+
+}
+
+/**
+ * Enables TCP keepalive on the connection of the given rfbClient, as
+ * configured by the given settings. Nothing is done if TCP keepalive is not
+ * enabled. Failures are logged and otherwise ignored: the connection works
+ * without keepalive, only a broken connection may go unnoticed.
+ *
+ * @param client
+ *     The guac_client associated with the VNC connection, for logging.
+ *
+ * @param rfb_client
+ *     The connected rfbClient whose socket should have keepalive enabled.
+ *
+ * @param settings
+ *     The settings of the VNC connection.
+ */
+static void guac_vnc_set_keepalive(guac_client* client, rfbClient* rfb_client,
+        guac_vnc_settings* settings) {
+
+    if (settings->tcp_keepalive_time <= 0)
+        return;
+
+    int fd = rfb_client->sock;
+    int on = 1;
+    if (setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on))) {
+        guac_client_log(client, GUAC_LOG_WARNING, "Unable to enable TCP "
+                "keepalive: %s", strerror(errno));
+        return;
+    }
+
+#ifdef TCP_KEEPIDLE
+    if (setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE,
+                &settings->tcp_keepalive_time, sizeof(int)))
+        guac_client_log(client, GUAC_LOG_WARNING, "Unable to set TCP "
+                "keepalive time: %s", strerror(errno));
+#endif
+
+#ifdef TCP_KEEPINTVL
+    if (settings->tcp_keepalive_interval > 0
+            && setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL,
+                &settings->tcp_keepalive_interval, sizeof(int)))
+        guac_client_log(client, GUAC_LOG_WARNING, "Unable to set TCP "
+                "keepalive interval: %s", strerror(errno));
+#endif
+
+#ifdef TCP_KEEPCNT
+    if (settings->tcp_keepalive_probes > 0
+            && setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT,
+                &settings->tcp_keepalive_probes, sizeof(int)))
+        guac_client_log(client, GUAC_LOG_WARNING, "Unable to set TCP "
+                "keepalive probe count: %s", strerror(errno));
+#endif
+
+    guac_client_log(client, GUAC_LOG_DEBUG, "TCP keepalive enabled (time "
+            "%i s, interval %i s, probes %i; 0: the system's default).",
+            settings->tcp_keepalive_time, settings->tcp_keepalive_interval,
+            settings->tcp_keepalive_probes);
 
 }
 
@@ -341,8 +404,10 @@ rfbClient* guac_vnc_get_client(guac_client* client) {
         rfb_client->appData.encodingsString = strdup(vnc_settings->encodings);
 
     /* Connect */
-    if (rfbInitClient(rfb_client, NULL, NULL))
+    if (rfbInitClient(rfb_client, NULL, NULL)) {
+        guac_vnc_set_keepalive(client, rfb_client, vnc_settings);
         return rfb_client;
+    }
 
     /* If connection fails, return NULL */
     return NULL;
