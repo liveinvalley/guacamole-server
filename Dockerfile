@@ -53,7 +53,10 @@ ARG PREFIX_DIR=/opt/guacamole
 ARG WITH_FREERDP="${FREERDP_VERSION}(\.\d+)+"
 ARG WITH_LIBSSH2='libssh2-\d+(\.\d+)+'
 ARG WITH_LIBTELNET='\d+(\.\d+)+'
-ARG WITH_LIBVNCCLIENT='LibVNCServer-\d+(\.\d+)+'
+# guac-hold: libvncclient from guac-hold's fork, 0.9.15 with the fix for
+# oversized cut text (liveinvalley/libvncserver guac-hold/0.9.15-cuttext;
+# liveinvalley/guac-hold#121)
+ARG WITH_LIBVNCCLIENT='7a8a5f887337abb1d887a6f20f969f95cf82f390'
 ARG WITH_LIBWEBSOCKETS='v\d+(\.\d+)+'
 
 #
@@ -233,7 +236,7 @@ ARG PREFIX_DIR
 ARG WITH_LIBVNCCLIENT
 
 RUN ${BUILD_DIR}/src/guacd-docker/bin/autobuild.sh "LIBVNCCLIENT" \
-    "https://github.com/LibVNC/libvncserver"
+    "https://github.com/liveinvalley/libvncserver"
 
 #
 # Build dependency: libwebsockets
