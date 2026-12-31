@@ -729,6 +729,28 @@ then
 fi
 
 #
+# Support within libVNCServer for restricting the VeNCrypt subtypes. If this is
+# missing, the first encrypted subtype listed by the VNC server is used, even
+# if the server also offers the subtype that the connection requires.
+#
+
+if test "x${have_libvncserver}" = "xyes"
+then
+
+    have_vnc_vencrypt_subtypes=yes
+    AC_CHECK_DECL([SetClientVeNCryptSubtypes],
+                  [], [have_vnc_vencrypt_subtypes=no],
+                  [[#include <rfb/rfbclient.h>]])
+
+    if test "x${have_vnc_vencrypt_subtypes}" = "xyes"
+    then
+        AC_DEFINE([ENABLE_VNC_VENCRYPT_SUBTYPES],,
+                  [Whether the VeNCrypt subtypes used by libvncclient can be restricted.])
+    fi
+
+fi
+
+#
 # libVNCserver support for the rfbSetDesktopSizeMsg message and the screen
 # data structure, both of which are required in order to properly request that
 # a remote server resize its screen to match the dimensions that the client

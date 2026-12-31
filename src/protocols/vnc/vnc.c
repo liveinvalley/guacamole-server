@@ -362,6 +362,9 @@ rfbClient* guac_vnc_get_client(guac_client* client) {
     rfb_client->GetCredential = guac_vnc_get_credentials;
 #endif
     
+    /* Allowed security types */
+    guac_vnc_restrict_security(rfb_client, vnc_settings);
+
     /* Password */
     rfb_client->GetPassword = guac_vnc_get_password;
 
@@ -404,10 +407,32 @@ rfbClient* guac_vnc_get_client(guac_client* client) {
         rfb_client->appData.encodingsString = strdup(vnc_settings->encodings);
 
     /* Connect */
-    if (rfbInitClient(rfb_client, NULL, NULL)) {
+    rfbBool connected = rfbInitClient(rfb_client, NULL, NULL);
+    guac_vnc_remove_ca_cert_file(client);
+
+    if (connected) {
+
+        /* A server may also skip authentication altogether */
+        if (!guac_vnc_security_allowed(rfb_client)) {
+            free(rfb_client->frameBuffer);
+            rfb_client->frameBuffer = NULL;
+            rfbClientCleanup(rfb_client);
+            return NULL;
+        }
+
         guac_vnc_set_keepalive(client, rfb_client, vnc_settings);
         return rfb_client;
+
     }
+
+    /* libvncclient logs the details only to syslog */
+    if (vnc_settings->ca_cert != NULL)
+        guac_client_log(client, GUAC_LOG_WARNING, "Connection using VeNCrypt "
+                "with X509Plain failed. The VNC server must offer this "
+                "security type and accept the username and password, and its "
+                "certificate must be signed by the given CA and valid for "
+                "\"%s\" (an IP address must be listed as such in the subject "
+                "alternative names).", vnc_settings->hostname);
 
     /* If connection fails, return NULL */
     return NULL;

@@ -54,9 +54,9 @@ ARG WITH_FREERDP="${FREERDP_VERSION}(\.\d+)+"
 ARG WITH_LIBSSH2='libssh2-\d+(\.\d+)+'
 ARG WITH_LIBTELNET='\d+(\.\d+)+'
 # guac-hold: libvncclient from guac-hold's fork, 0.9.15 with the fix for
-# oversized cut text (liveinvalley/libvncserver guac-hold/0.9.15-cuttext;
-# liveinvalley/guac-hold#121)
-ARG WITH_LIBVNCCLIENT='7a8a5f887337abb1d887a6f20f969f95cf82f390'
+# oversized cut text (liveinvalley/guac-hold#121) and the changes for VeNCrypt
+# with X509Plain (liveinvalley/libvncserver guac-hold/0.9.15-x509)
+ARG WITH_LIBVNCCLIENT='c0829ce0eb2a4595aad1b4c3c8a273344c6e073f'
 ARG WITH_LIBWEBSOCKETS='v\d+(\.\d+)+'
 
 #

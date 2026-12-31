@@ -119,6 +119,13 @@ typedef struct guac_vnc_settings {
      */
     int tcp_keepalive_probes;
 
+    /**
+     * The PEM-encoded certificate(s) of the certificate authority to verify
+     * the certificate of the VNC server against, or NULL if not specified. If
+     * specified, only VeNCrypt with X509Plain may be used.
+     */
+    char* ca_cert;
+
 #ifdef ENABLE_VNC_REPEATER
     /**
      * The VNC host to connect to, if using a repeater.

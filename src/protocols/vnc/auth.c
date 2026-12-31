@@ -23,20 +23,137 @@
 
 #include <guacamole/argv.h>
 #include <guacamole/client.h>
+#include <guacamole/mem.h>
 #include <guacamole/protocol.h>
 #include <guacamole/socket.h>
 #include <guacamole/string.h>
 #include <rfb/rfbclient.h>
 #include <rfb/rfbproto.h>
 
+#include <errno.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+void guac_vnc_restrict_security(rfbClient* rfb_client,
+        const guac_vnc_settings* settings) {
+
+    if (settings->ca_cert == NULL)
+        return;
+
+    const uint32_t auth_schemes[] = { rfbVeNCrypt };
+    SetClientAuthSchemes(rfb_client, auth_schemes, 1);
+
+#ifdef ENABLE_VNC_VENCRYPT_SUBTYPES
+    const uint32_t subtypes[] = { rfbVeNCryptX509Plain };
+    SetClientVeNCryptSubtypes(rfb_client, subtypes, 1);
+#endif
+
+}
+
+int guac_vnc_security_allowed(rfbClient* rfb_client) {
+
+    guac_client* gc = rfbClientGetClientData(rfb_client, GUAC_VNC_CLIENT_KEY);
+    guac_vnc_settings* settings = ((guac_vnc_client*) gc->data)->settings;
+
+    if (settings->ca_cert == NULL)
+        return 1;
+
+    if (rfb_client->authScheme == rfbVeNCrypt
+            && rfb_client->subAuthScheme == rfbVeNCryptX509Plain
+            && rfb_client->tlsSession != NULL)
+        return 1;
+
+    guac_client_log(gc, GUAC_LOG_ERROR, "Refusing security type %u "
+            "(sub-security type %u) of the VNC server: only VeNCrypt with "
+            "X509Plain is allowed if a CA certificate is specified.",
+            rfb_client->authScheme, rfb_client->subAuthScheme);
+    return 0;
+
+}
+
+void guac_vnc_remove_ca_cert_file(guac_client* client) {
+
+    guac_vnc_client* vnc_client = (guac_vnc_client*) client->data;
+    if (vnc_client->ca_cert_path == NULL)
+        return;
+
+    if (unlink(vnc_client->ca_cert_path))
+        guac_client_log(client, GUAC_LOG_WARNING, "Unable to remove "
+                "temporary file \"%s\": %s", vnc_client->ca_cert_path,
+                strerror(errno));
+
+    guac_mem_free(vnc_client->ca_cert_path);
+
+}
+
+#ifdef ENABLE_VNC_GENERIC_CREDENTIALS
+/**
+ * Writes the certificate(s) of the certificate authority to a new temporary
+ * file, as libvncclient reads them only from files.
+ *
+ * @param client
+ *     The guac_client associated with the VNC connection.
+ *
+ * @return
+ *     Non-zero if the file has been written, zero if an error occurs.
+ */
+static int guac_vnc_write_ca_cert_file(guac_client* client) {
+
+    guac_vnc_client* vnc_client = (guac_vnc_client*) client->data;
+    const char* ca_cert = vnc_client->settings->ca_cert;
+
+    /* Remove any file left by a previous attempt */
+    guac_vnc_remove_ca_cert_file(client);
+
+    char path[] = "/tmp/guacd-vnc-ca-XXXXXX";
+    int fd = mkstemp(path);
+    if (fd < 0) {
+        guac_client_log(client, GUAC_LOG_ERROR, "Unable to create temporary "
+                "file for CA certificate: %s", strerror(errno));
+        return 0;
+    }
+
+    vnc_client->ca_cert_path = guac_strdup(path);
+
+    size_t remaining = strlen(ca_cert);
+    while (remaining > 0) {
+
+        ssize_t written = write(fd, ca_cert, remaining);
+        if (written < 0) {
+
+            if (errno == EINTR)
+                continue;
+
+            guac_client_log(client, GUAC_LOG_ERROR, "Unable to write CA "
+                    "certificate to temporary file: %s", strerror(errno));
+            close(fd);
+            guac_vnc_remove_ca_cert_file(client);
+            return 0;
+
+        }
+
+        ca_cert += written;
+        remaining -= written;
+
+    }
+
+    close(fd);
+    return 1;
+
+}
+#endif
 
 char* guac_vnc_get_password(rfbClient* client) {
     guac_client* gc = rfbClientGetClientData(client, GUAC_VNC_CLIENT_KEY);
     guac_vnc_client* vnc_client = ((guac_vnc_client*) gc->data);
     guac_vnc_settings* settings = vnc_client->settings;
-    
+
+    /* Never answer the challenge of a server that has not been verified */
+    if (!guac_vnc_security_allowed(client))
+        return NULL;
+
     /* If the client does not support the "required" instruction, just return
         the configuration data. */
     if (!guac_client_owner_supports_required(gc))
@@ -68,8 +185,37 @@ rfbCredential* guac_vnc_get_credentials(rfbClient* client, int credentialType) {
     guac_vnc_client* vnc_client = ((guac_vnc_client*) gc->data);
     guac_vnc_settings* settings = vnc_client->settings;
     
+    /* Handle request for X.509 credentials (the certificates of the system's
+     * certificate authorities are used if no file is given) */
+    if (credentialType == rfbCredentialTypeX509) {
+
+        if (settings->ca_cert != NULL && !guac_vnc_write_ca_cert_file(gc))
+            return NULL;
+
+        rfbCredential* creds = calloc(1, sizeof(rfbCredential));
+        if (creds != NULL && settings->ca_cert != NULL) {
+
+            creds->x509Credential.x509CACertFile = strdup(vnc_client->ca_cert_path);
+
+            /* Do not fall back to the system's certificate authorities */
+            if (creds->x509Credential.x509CACertFile == NULL) {
+                free(creds);
+                return NULL;
+            }
+
+        }
+
+        return creds;
+
+    }
+
     /* Handle request for Username/Password credentials */
     if (credentialType == rfbCredentialTypeUser) {
+
+        /* Never send credentials to a server that has not been verified */
+        if (!guac_vnc_security_allowed(client))
+            return NULL;
+
         rfbCredential *creds = malloc(sizeof(rfbCredential));
         
         /* If the client supports the "required" instruction, prompt for and

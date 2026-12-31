@@ -104,6 +104,7 @@ const char* GUAC_VNC_CLIENT_ARGS[] = {
     "tcp-keepalive-time",
     "tcp-keepalive-interval",
     "tcp-keepalive-probes",
+    "ca-cert",
     NULL
 };
 
@@ -456,6 +457,17 @@ enum VNC_ARGS_IDX {
      */
     IDX_TCP_KEEPALIVE_PROBES,
 
+    /**
+     * The certificate of the certificate authority that signed the certificate
+     * of the VNC server, in PEM format. Several certificates may be given one
+     * after the other. If specified, the connection is only made using
+     * VeNCrypt with X509Plain, and only if the certificate of the VNC server
+     * is valid for the given hostname. If blank, any supported security type
+     * is used, and X.509 certificates are verified against the certificate
+     * authorities trusted by the system.
+     */
+    IDX_CA_CERT,
+
     VNC_ARGS_COUNT
 };
 
@@ -552,6 +564,11 @@ guac_vnc_settings* guac_vnc_parse_args(guac_user* user,
     settings->tcp_keepalive_probes =
         guac_user_parse_args_int_bounded(user, GUAC_VNC_CLIENT_ARGS, argv,
                 IDX_TCP_KEEPALIVE_PROBES, 0, 0, 127);
+
+    /* Certificate authority of the VNC server (requires X509Plain) */
+    settings->ca_cert =
+        guac_user_parse_args_string(user, GUAC_VNC_CLIENT_ARGS, argv,
+                IDX_CA_CERT, NULL);
 
 #ifdef ENABLE_VNC_REPEATER
     /* Set repeater parameters if specified */
@@ -769,6 +786,7 @@ guac_vnc_settings* guac_vnc_parse_args(guac_user* user,
 void guac_vnc_settings_free(guac_vnc_settings* settings) {
 
     /* Free settings strings */
+    guac_mem_free(settings->ca_cert);
     guac_mem_free(settings->clipboard_encoding);
     guac_mem_free(settings->encodings);
     guac_mem_free(settings->hostname);

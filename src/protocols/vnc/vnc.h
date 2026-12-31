@@ -69,6 +69,13 @@ typedef struct guac_vnc_client {
 #endif
 
     /**
+     * The path of the temporary file holding the certificate(s) of the
+     * certificate authority for libvncclient, or NULL if there is no such
+     * file. The file exists only while the connection is being established.
+     */
+    char* ca_cert_path;
+
+    /**
      * Lock which synchronizes messages sent to VNC server.
      */
     pthread_mutex_t message_lock;
